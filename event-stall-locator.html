@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EventMap — Find Your Stall</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080b14;
+    --surface: #0f1525;
+    --surface2: #161d30;
+    --border: rgba(255,255,255,0.08);
+    --accent: #4f7dff;
+    --accent2: #7c4fff;
+    --text: #f0f4ff;
+    --muted: rgba(240,244,255,0.45);
+    --success: #2ecc8f;
+    --food: #ff6b6b;
+    --merch: #4f7dff;
+    --health: #2ecc8f;
+    --tech: #ffc43d;
+    --info: #b06fff;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    gap: 12px;
+    z-index: 1000;
+  }
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    white-space: nowrap;
+  }
+  .search-wrap {
+    flex: 1;
+    max-width: 360px;
+    position: relative;
+  }
+  .search-wrap input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px 8px 36px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .search-wrap input::placeholder { color: var(--muted); }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  .locate-btn {
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 8px 14px;
+    cursor: pointer;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: opacity 0.2s;
+  }
+  .locate-btn:hover { opacity: 0.85; }
+
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    flex-shrink: 0;
+    scrollbar-width: none;
+  }
+  .filter-bar::-webkit-scrollbar { display: none; }
+  .filter-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .filter-chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+  #map {
+    flex: 1;
+    z-index: 1;
+  }
+  .leaflet-container {
+    background: #0d1220 !important;
+  }
+
+  .panel {
+    width: 320px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: transform 0.3s;
+  }
+  .panel-header {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .count-badge {
+    background: var(--surface2);
+    border-radius: 20px;
+    padding: 2px 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .stall-list {
+    overflow-y: auto;
+    flex: 1;
+    padding: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .stall-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: var(--radius);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-bottom: 4px;
+  }
+  .stall-card:hover { background: var(--surface2); border-color: var(--border); }
+  .stall-card.selected { background: rgba(79,125,255,0.12); border-color: rgba(79,125,255,0.35); }
+  .stall-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .stall-info { flex: 1; min-width: 0; }
+  .stall-name {
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stall-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .cat-tag {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+
+  .detail-panel {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-radius: 20px 20px 0 0;
+    padding: 20px;
+    z-index: 500;
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    max-height: 55%;
+    overflow-y: auto;
+  }
+  .detail-panel.open { transform: translateY(0); }
+  .detail-handle {
+    width: 36px;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin: 0 auto 16px;
+  }
+  .detail-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .detail-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+  }
+  .detail-name {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 20px;
+  }
+  .detail-body { font-size: 14px; color: var(--muted); line-height: 1.6; margin-bottom: 16px; }
+  .detail-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .meta-item {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .meta-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+  .meta-value { font-size: 14px; font-weight: 500; }
+  .close-detail {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: var(--surface2);
+    border: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: var(--muted);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+  .nav-btn {
+    width: 100%;
+    padding: 12px;
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    color: white;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: opacity 0.2s;
+  }
+  .nav-btn:hover { opacity: 0.85; }
+
+  .toast {
+    position: fixed;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 13px;
+    color: var(--text);
+    z-index: 9999;
+    opacity: 0;
+    transition: all 0.3s;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 700px) {
+    .panel { display: none; }
+    .detail-panel { display: block; }
+  }
+  @media (min-width: 701px) {
+    .detail-panel { display: none; }
+  }
+
+  .leaflet-popup-content-wrapper {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+  }
+  .leaflet-popup-tip { background: var(--surface) !important; }
+  .leaflet-popup-content { font-family: 'DM Sans', sans-serif !important; }
+  .popup-name { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .popup-desc { font-size: 12px; color: rgba(240,244,255,0.55); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚡ EventMap</div>
+  <div class="search-wrap">
+    <svg class="search-icon" width="16" height="16" fill="none" stroke="rgba(240,244,255,0.5)" stroke-width="2" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </svg>
+    <input type="text" id="search" placeholder="Search stalls…" oninput="filterStalls()">
+  </div>
+  <button class="locate-btn" onclick="locateMe()">
+    <svg width="14" height="14" fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+    </svg>
+    Find Me
+  </button>
+</header>
+
+<div class="filter-bar" id="filterBar">
+  <button class="filter-chip active" onclick="setCategory('all', this)">All Stalls</button>
+</div>
+
+<div class="main">
+  <div id="map"></div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">Stalls</span>
+      <span class="count-badge" id="countBadge">0 stalls</span>
+    </div>
+    <div class="stall-list" id="stallList"></div>
+  </div>
+
+  <div class="detail-panel" id="detailPanel">
+    <div class="detail-handle"></div>
+    <button class="close-detail" onclick="closeDetail()">×</button>
+    <div id="detailContent"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const CATEGORY_COLORS = {
+  food:   { color: '#ff6b6b', bg: 'rgba(255,107,107,0.15)', icon: '🍔' },
+  merch:  { color: '#4f7dff', bg: 'rgba(79,125,255,0.15)',  icon: '🛍️' },
+  health: { color: '#2ecc8f', bg: 'rgba(46,204,143,0.15)', icon: '💊' },
+  tech:   { color: '#ffc43d', bg: 'rgba(255,196,61,0.15)',  icon: '💻' },
+  info:   { color: '#b06fff', bg: 'rgba(176,111,255,0.15)', icon: 'ℹ️' },
+};
+
+// ============================================================
+// STALL DATA — Edit this to customize your event stalls
+// lat/lng: Google Maps coordinates of each stall
+// ============================================================
+const STALLS = [
+  { id:1, name:"Mama's Kitchen",    cat:'food',   desc:'Traditional local dishes. Pap, chakalaka, and braai specials.', lat:-26.3054, lng:31.1367, zone:'Zone A', hours:'08:00–18:00', contact:'071 234 5678' },
+  { id:2, name:"Sip & Chill",       cat:'food',   desc:'Smoothies, fresh juices, and ice cream. Vegan options available.', lat:-26.3061, lng:31.1378, zone:'Zone A', hours:'09:00–17:00', contact:'078 876 5432' },
+  { id:3, name:"Swazi Streetwear",  cat:'merch',  desc:'Official event merch, local fashion brands and accessories.', lat:-26.3048, lng:31.1392, zone:'Zone B', hours:'08:00–19:00', contact:'076 111 2233' },
+  { id:4, name:"TechHive",          cat:'tech',   desc:'Gadgets, phone accessories, solar products.', lat:-26.3068, lng:31.1356, zone:'Zone C', hours:'09:00–17:30', contact:'079 444 5566' },
+  { id:5, name:"WellnessHub",       cat:'health', desc:'Medical first aid, health checks, and wellness info.', lat:-26.3043, lng:31.1381, zone:'Zone D', hours:'07:30–20:00', contact:'Emergency: 112' },
+  { id:6, name:"Event Info Desk",   cat:'info',   desc:'Maps, schedules, lost & found, accessibility support.', lat:-26.3057, lng:31.1369, zone:'Entrance', hours:'07:00–21:00', contact:'082 999 0000' },
+  { id:7, name:"Braai Masters",     cat:'food',   desc:'Award-winning braai. Ribs, wors, and chicken on the grill.', lat:-26.3072, lng:31.1388, zone:'Zone A', hours:'11:00–20:00', contact:'073 321 4567' },
+  { id:8, name:"Craft Corner",      cat:'merch',  desc:'Handmade jewellery, artwork, and local crafts.', lat:-26.3039, lng:31.1363, zone:'Zone B', hours:'08:30–17:30', contact:'076 555 6677' },
+  { id:9, name:"Power Zone",        cat:'tech',   desc:'Phone charging station. Free charging for all attendees.', lat:-26.3065, lng:31.1397, zone:'Zone C', hours:'08:00–21:00', contact:'N/A' },
+  { id:10, name:"Kids Corner",      cat:'info',   desc:'Activities, face painting, and a safe play area for children.', lat:-26.3035, lng:31.1374, zone:'Zone D', hours:'09:00–17:00', contact:'082 777 8899' },
+];
+
+let map, activeCategory = 'all', selectedId = null, markers = {};
+let userMarker = null;
+
+function createMarkerIcon(cat) {
+  const c = CATEGORY_COLORS[cat] || CATEGORY_COLORS.info;
+  return L.divIcon({
+    className: '',
+    html: `<div style="
+      width:38px;height:38px;border-radius:50%;
+      background:${c.bg};border:2px solid ${c.color};
+      display:flex;align-items:center;justify-content:center;
+      font-size:18px;box-shadow:0 0 12px ${c.color}55;
+      cursor:pointer;transition:transform 0.2s;
+    ">${c.icon}</div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+    popupAnchor: [0, -22]
+  });
+}
+
+function initMap() {
+  const center = [
+    STALLS.reduce((a,s) => a + s.lat, 0) / STALLS.length,
+    STALLS.reduce((a,s) => a + s.lng, 0) / STALLS.length
+  ];
+
+  map = L.map('map', { zoomControl: false, attributionControl: false }).setView(center, 17);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© CartoDB',
+    maxZoom: 20
+  }).addTo(map);
+
+  L.control.attribution({ prefix: false }).addTo(map);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  STALLS.forEach(stall => {
+    const m = L.marker([stall.lat, stall.lng], { icon: createMarkerIcon(stall.cat) }).addTo(map);
+    m.bindPopup(`<div class="popup-name">${CATEGORY_COLORS[stall.cat].icon} ${stall.name}</div><div class="popup-desc">${stall.desc}</div>`);
+    m.on('click', () => showDetail(stall.id));
+    markers[stall.id] = m;
+  });
+
+  buildCategories();
+  renderList(STALLS);
+}
+
+function buildCategories() {
+  const bar = document.getElementById('filterBar');
+  const cats = [...new Set(STALLS.map(s => s.cat))];
+  cats.forEach(cat => {
+    const c = CATEGORY_COLORS[cat];
+    const chip = document.createElement('button');
+    chip.className = 'filter-chip';
+    chip.dataset.cat = cat;
+    chip.innerHTML = `<span class="dot" style="background:${c.color}"></span>${cat.charAt(0).toUpperCase()+cat.slice(1)}`;
+    chip.onclick = () => setCategory(cat, chip);
+    bar.appendChild(chip);
+  });
+}
+
+function setCategory(cat, btn) {
+  activeCategory = cat;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  filterStalls();
+}
+
+function filterStalls() {
+  const q = document.getElementById('search').value.toLowerCase();
+  const filtered = STALLS.filter(s => {
+    const matchCat = activeCategory === 'all' || s.cat === activeCategory;
+    const matchQ = !q || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+  renderList(filtered);
+  STALLS.forEach(s => {
+    if (markers[s.id]) {
+      const show = filtered.find(f => f.id === s.id);
+      if (show) { if (!map.hasLayer(markers[s.id])) markers[s.id].addTo(map); }
+      else { map.removeLayer(markers[s.id]); }
+    }
+  });
+}
+
+function renderList(stalls) {
+  const list = document.getElementById('stallList');
+  const badge = document.getElementById('countBadge');
+  badge.textContent = `${stalls.length} stall${stalls.length !== 1 ? 's' : ''}`;
+  list.innerHTML = '';
+  if (!stalls.length) {
+    list.innerHTML = `<div style="padding:32px;text-align:center;color:var(--muted);font-size:13px;">No stalls found</div>`;
+    return;
+  }
+  stalls.forEach(s => {
+    const c = CATEGORY_COLORS[s.cat];
+    const card = document.createElement('div');
+    card.className = 'stall-card' + (selectedId === s.id ? ' selected' : '');
+    card.id = `card-${s.id}`;
+    card.innerHTML = `
+      <div class="stall-icon" style="background:${c.bg}">${c.icon}</div>
+      <div class="stall-info">
+        <div class="stall-name">${s.name}</div>
+        <div class="stall-meta">${s.zone} · ${s.hours}</div>
+      </div>
+      <span class="cat-tag" style="background:${c.bg};color:${c.color}">${s.cat}</span>
+    `;
+    card.onclick = () => showDetail(s.id);
+    list.appendChild(card);
+  });
+}
+
+function showDetail(id) {
+  const s = STALLS.find(x => x.id === id);
+  if (!s) return;
+  selectedId = id;
+  const c = CATEGORY_COLORS[s.cat];
+
+  document.querySelectorAll('.stall-card').forEach(el => el.classList.remove('selected'));
+  const card = document.getElementById(`card-${id}`);
+  if (card) { card.classList.add('selected'); card.scrollIntoView({ block: 'nearest' }); }
+
+  map.flyTo([s.lat, s.lng], 18, { duration: 0.8 });
+  if (markers[id]) markers[id].openPopup();
+
+  const content = `
+    <div class="detail-head">
+      <div class="detail-icon" style="background:${c.bg}">${c.icon}</div>
+      <div>
+        <div class="detail-name">${s.name}</div>
+        <span class="cat-tag" style="background:${c.bg};color:${c.color};font-size:12px;padding:3px 10px;border-radius:6px">${s.cat.toUpperCase()}</span>
+      </div>
+    </div>
+    <div class="detail-body">${s.desc}</div>
+    <div class="detail-meta">
+      <div class="meta-item"><div class="meta-label">Zone</div><div class="meta-value">${s.zone}</div></div>
+      <div class="meta-item"><div class="meta-label">Hours</div><div class="meta-value">${s.hours}</div></div>
+      <div class="meta-item" style="grid-column:1/-1"><div class="meta-label">Contact</div><div class="meta-value">${s.contact}</div></div>
+    </div>
+    <button class="nav-btn" onclick="openDirections(${s.lat}, ${s.lng})">
+      <svg width="16" height="16" fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M3 12l9-9 9 9M12 3v18"/>
+      </svg>
+      Get Directions
+    </button>
+  `;
+  document.getElementById('detailContent').innerHTML = content;
+  document.getElementById('detailPanel').classList.add('open');
+}
+
+function closeDetail() {
+  document.getElementById('detailPanel').classList.remove('open');
+  selectedId = null;
+  document.querySelectorAll('.stall-card').forEach(el => el.classList.remove('selected'));
+}
+
+function openDirections(lat, lng) {
+  window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
+}
+
+function locateMe() {
+  if (!navigator.geolocation) { showToast('Geolocation not supported'); return; }
+  showToast('Locating you…');
+  navigator.geolocation.getCurrentPosition(pos => {
+    const { latitude: lat, longitude: lng } = pos.coords;
+    if (userMarker) map.removeLayer(userMarker);
+    const userIcon = L.divIcon({
+      className: '',
+      html: `<div style="width:20px;height:20px;border-radius:50%;background:#4f7dff;border:3px solid white;box-shadow:0 0 0 6px rgba(79,125,255,0.25)"></div>`,
+      iconSize: [20, 20], iconAnchor: [10, 10]
+    });
+    userMarker = L.marker([lat, lng], { icon: userIcon }).addTo(map);
+    userMarker.bindPopup('<div class="popup-name">📍 You are here</div>').openPopup();
+    map.flyTo([lat, lng], 17, { duration: 1 });
+    showToast('Location found!');
+  }, () => showToast('Location access denied'));
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+initMap();
+</script>
+</body>
+</html>
